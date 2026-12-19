@@ -8,13 +8,14 @@
 | --- | --- |
 | Check/build the frontend | This fork, pinned Node/pnpm and dependencies |
 | Run the UI against a test API | Frontend plus an approved test backend and development proxy |
-| Run the complete custom server | Runtime helper, server dependencies/configuration and a backend parity review |
+| Run the custom server | Source build or reviewed GHCR image, server configuration and service dependencies |
 | Replace production | Coordinated private integration release; authenticated runtime gates |
 
-This is not a self-contained copy of the deployed runtime. In particular,
-`server/routes/auth.ts` requires `server/lib/native-playback-session.cjs`, which
-is maintained in the private integration repo. A missing-helper error is a
-checkout/deployment prerequisite, not a reason to reset users or recreate tokens.
+The fork contains the native playback session helper and custom runtime
+routers. The GitHub Actions container build includes them. See
+[Deployment and updates](deployment.md#container-image-publication) for image
+tags and the production promotion requirements. The live installation also
+depends on its external Jellyfin/player configuration and deployment wiring.
 
 ## Dependency setup
 
@@ -39,8 +40,7 @@ set it using your shell before installing. Keep `pnpm-lock.yaml` intact.
 development reverse proxy to route `/api/` to an approved isolated backend on
 the same browser origin. Without that backend, catalog/auth APIs cannot work.
 
-`pnpm dev` starts the Express/Next application and requires the complete server
-runtime, including the approved session helper. The application default port is
+`pnpm dev` starts the Express/Next application. The application default port is
 5055 (`PORT` overrides it). `CONFIG_DIRECTORY` selects isolated configuration;
 otherwise the normal local config location applies. Do not reuse production
 settings/session databases for local development.

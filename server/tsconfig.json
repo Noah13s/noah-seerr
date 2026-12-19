@@ -12,5 +12,10 @@
       "@server/*": ["*"]
     }
   },
-  "include": ["**/*.ts", "lib/native-playback-session.cjs"]
+  "include": [
+    "**/*.ts",
+    "lib/native-playback-session.cjs",
+    "lib/device-pairing/*.cjs",
+    "lib/party/*.cjs"
+  ]
 }

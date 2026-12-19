@@ -15,6 +15,10 @@ import path from 'path';
 import { z } from 'zod';
 
 const router = Router();
+router.get('/authorize', isAuthenticated(Permission.ADMIN), (_req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.status(204).end();
+});
 router.get(
   '/pipeline',
   isAuthenticated(Permission.ADMIN),

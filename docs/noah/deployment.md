@@ -9,10 +9,10 @@ frontend. The private integration repository records exact source IDs, image
 digests, player inventory and rollback paths. Its source-player Dockerfile copies
 frontend outputs into the validated prior runtime and checks auth parity.
 
-The root upstream Dockerfile builds the server too. Using it does not establish
-parity with that deployed runtime, especially while private runtime dependencies
-remain outside this public checkout. Full-backend replacement is a separate
-migration with explicit handler/authentication tests.
+The root Dockerfile builds the frontend and backend from this fork, including
+the device-pairing, watch-party and native playback handlers. A fresh image
+still needs a production parity review against the deployed overlay, persisted
+database and service configuration before replacing the running container.
 
 ![Seerr frontend release and validated backend boundary](assets/deployment.svg)
 
@@ -32,6 +32,46 @@ flowchart TD
 ```
 
 </details>
+
+## Container image publication
+
+The `CI/CD` GitHub Actions workflow builds and starts the
+`linux/amd64` image in isolation. On `main`, the container smoke job exports
+the tested image as an artifact. Publication requires all four jobs to
+succeed: bridge/build, Sonar coverage and quality gate, container smoke and
+browser fixture. `SONAR_CI_ENABLED` must be `true` for publication.
+
+The publisher checks the archive checksums, image ID, platform and commit
+revision before loading and pushing the image to GitHub Container Registry.
+The registry receives the image already tested by CI without a second build.
+Only the publication job receives `packages: write` permission and only the
+canonical repository's `main` runs may publish. Main runs are serialized and
+the `latest` tag advances only when the published commit is still the tip of
+`main`. A manual dispatch on `main` runs the same gates.
+
+The package is `ghcr.io/noah13s/noah-seerr` with:
+
+- `sha-<full commit SHA>` for a specific source revision.
+- `latest` for the latest published current main revision.
+- The registry digest printed in the workflow summary for exact deployment
+  and rollback.
+
+Pull a reviewed image using its digest from the workflow summary:
+
+```sh
+docker pull ghcr.io/noah13s/noah-seerr@sha256:<digest>
+```
+
+The job authenticates with `GITHUB_TOKEN`. If the package initially has private
+visibility, grant the deployment account read access through GitHub Packages.
+The package is linked to its source repository through the OCI source and
+revision labels. See the [GHCR documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+
+Publishing an image does not restart the live service. Keep the existing
+configuration/media mounts and reverse proxy, use the audited deployment gates
+below, and pin the selected digest in Compose. The optional
+`NOAH_PAIRING_ORIGIN` runtime environment variable must match the browser origin
+for device pairing. The existing party and pairing storage uses SQLite.
 
 ## Release requirements
 

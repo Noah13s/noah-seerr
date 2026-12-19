@@ -22,6 +22,20 @@ function app(permissions?: number) {
   return app;
 }
 
+test('service proxy authorization requires an administrator', async () => {
+  for (const permissions of [undefined, 0, Permission.REQUEST]) {
+    const response = await request(app(permissions)).get(
+      '/admin-tools/authorize'
+    );
+    assert.equal(response.status, 403);
+  }
+  const response = await request(app(Permission.ADMIN)).get(
+    '/admin-tools/authorize'
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers['cache-control'], 'private, no-store');
+});
+
 test('request pipeline is denied to anonymous and ordinary users', async () => {
   for (const permissions of [undefined, 0]) {
     const response = await request(app(permissions)).get(

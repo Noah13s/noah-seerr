@@ -24,6 +24,10 @@ import clearCookies from '@server/middleware/clearcookies';
 import routes from '@server/routes';
 import avatarproxy from '@server/routes/avatarproxy';
 import imageproxy from '@server/routes/imageproxy';
+import {
+  createNoahRuntimeRouter,
+  isNoahRuntimePath,
+} from '@server/routes/noahRuntime';
 import { appDataPermissions } from '@server/utils/appDataVolume';
 import { getAppVersion } from '@server/utils/appVersion';
 import createCustomProxyAgent, {
@@ -240,6 +244,7 @@ app
       OpenApiValidator.middleware({
         apiSpec: API_SPEC_PATH,
         validateRequests: true,
+        ignorePaths: isNoahRuntimePath,
       })
     );
     /**
@@ -261,6 +266,8 @@ app
       await initDemoData(server);
     }
 
+    // Settings and the session secret are loaded before constructing the routers.
+    routes.use(createNoahRuntimeRouter(settings));
     server.use('/api/v1', routes);
 
     // Do not set cookies so CDNs can cache them
