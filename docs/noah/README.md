@@ -23,7 +23,7 @@
 This public fork contains the website, bridge and custom server source.
 The public [player fork](https://github.com/Noah13s/noah-jellyfin-web) contains
 browser playback hooks. The private integration repo contains the native app,
-scoped-session runtime helper, deployment gates and exact release manifests.
+deployment gates and exact release manifests.
 Never copy production settings, session databases, signed URLs or credentials
 into either public repository.
 

@@ -1,4 +1,4 @@
-name: Noah Seerr bridge
+name: CI/CD
 on:
   pull_request:
     branches: [main]
@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   bridge-and-build:
     runs-on: ubuntu-latest
@@ -74,16 +74,41 @@ jobs:
   container-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      IMAGE: ghcr.io/noah13s/noah-seerr:sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build the production allowlist image
-        run: docker build --progress=plain --tag noah-seerr:ci .
+        run: |
+          docker build --progress=plain --platform linux/amd64 \
+            --build-arg "COMMIT_TAG=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" .
       - name: Start with isolated disposable configuration and verify runtime
         run: |
-          docker run --detach --name seerr-container-ci --network none noah-seerr:ci
+          docker run --detach --name seerr-container-ci --network none "$IMAGE"
           trap 'docker logs seerr-container-ci; docker rm --force seerr-container-ci' EXIT
           docker cp scripts/check-runtime-image.mjs seerr-container-ci:/tmp/check-runtime-image.mjs
           docker exec seerr-container-ci node /tmp/check-runtime-image.mjs
+      - name: Export validated image
+        if: github.repository == 'Noah13s/noah-seerr' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p image
+          docker image inspect --format '{{.Id}}' "$IMAGE" > image/image-id.txt
+          docker save "$IMAGE" | gzip -1 > image/seerr.tar.gz
+          (cd image && sha256sum seerr.tar.gz image-id.txt > SHA256SUMS)
+      - name: Upload validated image artifact
+        if: github.repository == 'Noah13s/noah-seerr' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seerr-image-${{ github.sha }}
+          path: image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
   browser-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -119,3 +144,58 @@ jobs:
             browser-fixture.log
           if-no-files-found: ignore
           retention-days: 14
+  publish-image:
+    name: Publish image to GHCR
+    needs: [bridge-and-build, sonar, container-smoke, browser-fixture]
+    if: github.repository == 'Noah13s/noah-seerr' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/noah13s/noah-seerr:sha-${{ github.sha }}
+    steps:
+      - name: Download the validated image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: seerr-image-${{ github.sha }}
+          path: image
+      - name: Verify and load the exact tested image
+        shell: bash
+        run: |
+          (cd image && sha256sum --check SHA256SUMS)
+          docker load -i image/seerr.tar.gz
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE")" = "$(cat image/image-id.txt)"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")" = "$GITHUB_SHA"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE")" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = 'linux/amd64'
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the commit-specific image
+        run: docker push "$IMAGE"
+      - name: Update latest for the current main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            docker tag "$IMAGE" ghcr.io/noah13s/noah-seerr:latest
+            docker push ghcr.io/noah13s/noah-seerr:latest
+          else
+            echo 'Main advanced during this run. Published the commit-specific image only.'
+          fi
+      - name: Summarize published image
+        run: |
+          digest=$(docker image inspect --format '{{join .RepoDigests ", "}}' "$IMAGE")
+          test -n "$digest"
+          {
+            echo '## Seerr production image'
+            echo
+            echo "- Commit image: \`$IMAGE\`"
+            echo "- Registry digests: \`$digest\`"
+            echo
+            echo 'Use a digest for deployment and rollback.'
+          } >> "$GITHUB_STEP_SUMMARY"
