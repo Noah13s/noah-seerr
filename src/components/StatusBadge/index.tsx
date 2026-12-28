@@ -12,6 +12,7 @@ import {
   pipelineSummary,
   requestPercent,
   requestStage,
+  showRequestProgress,
 } from '@app/utils/requestPipeline';
 import { MediaStatus } from '@server/constants/media';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
@@ -64,6 +65,7 @@ const StatusBadge = ({
   const shouldPoll =
     !!tmdbId &&
     !!mediaType &&
+    showRequestProgress(mediaType, initialStatus) &&
     (initialInProgress ||
       initialStatus === MediaStatus.PENDING ||
       initialStatus === MediaStatus.PROCESSING ||
@@ -93,7 +95,9 @@ const StatusBadge = ({
   const downloadItem = liveMedia
     ? ((is4k ? liveMedia.downloadStatus4k : liveMedia.downloadStatus) ?? [])
     : initialDownloadItem;
-  const inProgress = liveMedia ? downloadItem.length > 0 : initialInProgress;
+  const showProgress = showRequestProgress(mediaType, status);
+  const inProgress =
+    showProgress && (liveMedia ? downloadItem.length > 0 : initialInProgress);
   const distinctDownloads = downloadItem.filter(
     (item, index, all) =>
       all.findIndex((candidate) => candidate.downloadId === item.downloadId) ===
@@ -187,7 +191,7 @@ const StatusBadge = ({
     />
   );
 
-  const pipelineItem = pipelineSummary(downloadItem);
+  const pipelineItem = showProgress ? pipelineSummary(downloadItem) : undefined;
   if (
     pipelineItem &&
     ![MediaStatus.PENDING, MediaStatus.BLOCKLISTED].includes(

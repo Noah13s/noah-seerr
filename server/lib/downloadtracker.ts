@@ -116,17 +116,25 @@ class DownloadTracker {
             await radarr.refreshMonitoredDownloads();
             const queueItems = await radarr.getQueue();
 
-            this.radarrServers[server.id] = queueItems.map((item) => ({
-              externalId: item.movieId,
-              estimatedCompletionTime: new Date(item.estimatedCompletionTime),
-              mediaType: MediaType.MOVIE,
-              size: item.size,
-              sizeLeft: item.sizeleft,
-              status: item.status,
-              timeLeft: item.timeleft,
-              title: item.title,
-              downloadId: item.downloadId,
-            }));
+            this.radarrServers[server.id] = queueItems.map((item) => {
+              const importNeedsAttention =
+                item.trackedDownloadState === 'importBlocked' ||
+                (item.trackedDownloadState === 'importPending' &&
+                  ['warning', 'error'].includes(item.trackedDownloadStatus));
+
+              return {
+                externalId: item.movieId,
+                estimatedCompletionTime: new Date(item.estimatedCompletionTime),
+                mediaType: MediaType.MOVIE,
+                size: item.size,
+                sizeLeft: item.sizeleft,
+                status: item.status,
+                timeLeft: item.timeleft,
+                title: item.title,
+                stage: importNeedsAttention ? 'blocked' : undefined,
+                downloadId: item.downloadId,
+              };
+            });
 
             if (queueItems.length > 0) {
               logger.debug(
