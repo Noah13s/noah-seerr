@@ -1,4 +1,4 @@
-import { MediaType } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import {
   pipelineSummary,
   requestPercent,
   requestStage,
+  showRequestProgress,
 } from './requestPipeline';
 
 const item = (values: Partial<DownloadingItem> = {}): DownloadingItem => ({
@@ -75,4 +76,11 @@ test('mixed season requests show active transfer while retaining blocked details
     active = item({ stage: 'downloading' });
   assert.equal(pipelineSummary([blocked, active]), active);
   assert.equal(pipelineSummary([]), undefined);
+});
+
+test('available movies keep their availability badge while missing movies and TV show progress', () => {
+  assert.equal(showRequestProgress('movie', MediaStatus.AVAILABLE), false);
+  assert.equal(showRequestProgress('movie', MediaStatus.PROCESSING), true);
+  assert.equal(showRequestProgress('tv', MediaStatus.AVAILABLE), true);
+  assert.equal(showRequestProgress(undefined, MediaStatus.AVAILABLE), true);
 });

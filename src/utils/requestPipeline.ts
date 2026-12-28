@@ -1,5 +1,13 @@
+import { MediaStatus } from '@server/constants/media';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import type { PipelineStage } from '@server/lib/requestPipeline';
+
+export function showRequestProgress(
+  mediaType?: 'movie' | 'tv',
+  status?: MediaStatus
+): boolean {
+  return mediaType !== 'movie' || status !== MediaStatus.AVAILABLE;
+}
 
 export function requestStage(item: DownloadingItem): PipelineStage {
   if (item.stage) return item.stage;

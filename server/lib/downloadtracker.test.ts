@@ -30,11 +30,34 @@ test('download synchronization waits for both Arr queues and preserves matching-
       title: 'Fixture',
       downloadId: 'fixture-download',
     };
+    const records = req.url?.startsWith('/radarr/api/v3/queue')
+      ? [
+          record,
+          {
+            ...record,
+            movieId: 102,
+            sizeleft: 0,
+            status: 'completed',
+            trackedDownloadState: 'importPending',
+            trackedDownloadStatus: 'warning',
+            downloadId: 'blocked-import',
+          },
+          {
+            ...record,
+            movieId: 103,
+            sizeleft: 0,
+            status: 'completed',
+            trackedDownloadState: 'importPending',
+            trackedDownloadStatus: 'ok',
+            downloadId: 'healthy-import',
+          },
+        ]
+      : [record];
     res.setHeader('Content-Type', 'application/json');
     res.end(
       JSON.stringify(
         req.url?.includes('/queue')
-          ? { page: 1, pageSize: 1000, totalRecords: 1, records: [record] }
+          ? { page: 1, pageSize: 1000, totalRecords: records.length, records }
           : { id: 1 }
       )
     );
@@ -82,6 +105,8 @@ test('download synchronization waits for both Arr queues and preserves matching-
     await tick;
     assert.equal(downloadTracker.getSeriesProgress(3, 202)[0].sizeLeft, 25);
     assert.equal(downloadTracker.getMovieProgress(1, 101)[0].sizeLeft, 25);
+    assert.equal(downloadTracker.getMovieProgress(1, 102)[0].stage, 'blocked');
+    assert.equal(downloadTracker.getMovieProgress(1, 103)[0].stage, undefined);
     assert.deepEqual(
       downloadTracker.getMovieProgress(1, 101),
       downloadTracker.getMovieProgress(2, 101)
