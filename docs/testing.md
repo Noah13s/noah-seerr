@@ -1,34 +1,35 @@
 # Noah Seerr test gates
 
-The fork's active workflow is `.github/workflows/noah-player.yml`.
-It has three regular jobs and a separately enabled Sonar job:
-
-| Check | Execution | Evidence |
-| --- | --- | --- |
-| `bridge-and-build` | Node 22.19, complete backend/utility suite with coverage, runner failure/coverage metatests, native session contracts, both typechecks, backend and Next builds | JUnit and LCOV, 14 days |
-| `container-smoke` | Production Docker image, non-root runtime and isolated startup | Container logs |
-| `browser-fixture` | Built Next UI in Electron/Cypress; loopback-only SSR/API fixture; no Cypress recording key | Browser video/screenshots and fixture log, 14 days |
-| `sonar` (opt-in) | Current-commit static analysis and LCOV import after tests/build | Sonar quality gate |
-
-See [coverage and the CI migration](noah/sonar-runtime-security.md) before enabling
-`SONAR_CI_ENABLED`. Reports alone do not populate automatic Sonar analysis.
-
-## Local commands
+Run the checks in the developing checkout with Node 22.19 and the pinned pnpm.
 
 ```sh
 corepack enable
 pnpm install --frozen-lockfile
-pnpm typecheck
-node --test scripts/test-runner.test.cjs scripts/native-playback-session.test.cjs
-pnpm test
+pnpm test:local
+```
+
+`pnpm test:local` runs both typechecks, the player bridge and native session
+contracts, test-runner checks, and the complete server suite. Use
+`pnpm test:coverage` when reviewing coverage.
+
+For UI or container changes, run the relevant fixture locally:
+
+```sh
 pnpm build:server
 node -e "require('./dist/lib/native-playback-session.cjs')"
 pnpm build:next
-# Terminal 1; binds 127.0.0.1 only, uses port 5055:
+# Terminal 1, loopback only:
 node scripts/browser-fixture.cjs
 # Terminal 2:
 pnpm exec cypress run --config-file cypress.fixture.config.ts --browser electron
 ```
+
+For the container startup check, build the root Dockerfile and run the image
+with `--network none`. Copy `scripts/check-runtime-image.mjs` into the
+container and run it with `node`. Use a disposable container and configuration.
+
+GitHub Actions builds and publishes the main image to GHCR. Test and coverage
+results stay local unless you submit a separate Sonar analysis.
 
 ## Isolation and meaningful failures
 
@@ -58,16 +59,6 @@ Disposable patched Jellyfin, storage-pressure and Android emulator tests belong
 to the private Noah Stream integration repository. These jobs use generated
 media and test credentials. They do not establish physical TV/Cast/Safari,
 GPU tone mapping or long-run stability.
-
-## SonarQube Cloud
-
-CI analysis is enabled on this fork; Automatic Analysis is disabled. The `sonar`
-job imports the c8 LCOV artifact from the same commit. A report that imports
-successfully can still fail the unchanged 80% new-code coverage gate.
-See [Sonar's coverage documentation](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/test-coverage/overview/).
-Keep test/build and Sonar checks green for the exact PR commit before merging.
-The workflow runs on PR updates and `main`, avoiding duplicate branch-push runs;
-manual dispatch is available for a branch without a PR.
 
 ### Coverage-gate regressions
 

@@ -16,11 +16,9 @@ pnpm typecheck:client
 pnpm build:next
 ```
 
-These match [custom CI](https://github.com/Noah13s/noah-seerr/blob/main/.github/workflows/noah-player.yml).
-They do not certify every custom server route. For backend work, also inspect
-`pnpm typecheck:server`, `pnpm build:server`, the relevant isolated tests and
-the actual compiled runtime image. Document baseline failures rather than
-silently claiming broad validation.
+See [Testing](../testing.md) for `pnpm test:local`, the browser fixture and the
+container startup check. GitHub Actions builds and publishes the reviewed main
+image to GHCR.
 
 ## Change checklist
 
