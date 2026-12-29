@@ -14,6 +14,7 @@
     "lintfix": "eslint \"./server/**/*.{ts,tsx}\" \"./src/**/*.{ts,tsx}\" --fix",
     "test": "node server/test/index.mts",
     "test:coverage": "c8 --config .c8rc.json node server/test/index.mts",
+    "test:local": "tsc --project server/tsconfig.json --noEmit && tsc --noEmit && node --experimental-transform-types --test scripts/test-player-bridge.cjs && node --test scripts/test-runner.test.cjs scripts/test-coverage-report.cjs scripts/native-playback-session.test.cjs && node server/test/index.mts",
     "start": "NODE_ENV=production node dist/index.js",
     "i18n:extract": "ts-node --project server/tsconfig.json server/i18n/extractMessages.ts",
     "migration:generate": "ts-node -r tsconfig-paths/register --project server/tsconfig.json ./node_modules/typeorm/cli.js migration:generate -d server/datasource.ts",

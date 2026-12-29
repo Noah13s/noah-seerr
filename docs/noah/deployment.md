@@ -2,52 +2,14 @@
 
 [Documentation](README.md) · [Installation](installation.md) · [Troubleshooting](troubleshooting.md)
 
-## Current release model
+## Release path
 
-Production combines a reviewed custom backend runtime with the built Next
-frontend. The private integration repository records exact source IDs, image
-digests, player inventory and rollback paths. Its source-player Dockerfile copies
-frontend outputs into the validated prior runtime and checks auth parity.
-
-The root Dockerfile builds the frontend and backend from this fork, including
-the device-pairing, watch-party and native playback handlers. A fresh image
-still needs a production parity review against the deployed overlay, persisted
-database and service configuration before replacing the running container.
-
-![Seerr frontend release and validated backend boundary](assets/deployment.svg)
-
-<details>
-<summary>Mermaid diagram definition</summary>
-
-```mermaid
-flowchart TD
-    C[Reviewed source] --> T[Bridge tests and frontend build]
-    T --> F[Next frontend outputs]
-    R[Validated backend runtime] --> I[Coordinated image]
-    F --> I
-    I --> G[Compiled handler and auth gates]
-    G --> P[Deploy with rollback backup]
-    P --> V[Public fixture playback and profile checks]
-    V -->|Failure| B[Restore previous image and routing]
-```
-
-</details>
-
-## Container image publication
-
-The `CI/CD` GitHub Actions workflow builds and starts the
-`linux/amd64` image in isolation. On `main`, the container smoke job exports
-the tested image as an artifact. Publication requires all four jobs to
-succeed: bridge/build, Sonar coverage and quality gate, container smoke and
-browser fixture. `SONAR_CI_ENABLED` must be `true` for publication.
-
-The publisher checks the archive checksums, image ID, platform and commit
-revision before loading and pushing the image to GitHub Container Registry.
-The registry receives the image already tested by CI without a second build.
-Only the publication job receives `packages: write` permission and only the
-canonical repository's `main` runs may publish. Main runs are serialized and
-the `latest` tag advances only when the published commit is still the tip of
-`main`. A manual dispatch on `main` runs the same gates.
+The root Dockerfile builds the frontend and backend from this fork. After local
+[verification](../testing.md) and merge, **Publish Seerr image** builds one
+`linux/amd64` image and pushes it to GHCR. The workflow runs on canonical `main`
+or on manual dispatch from `main`. It uses the repository token and records the
+commit, source label and registry digest. `latest` advances only if the release
+commit is still the tip of `main`.
 
 The package is `ghcr.io/noah13s/noah-seerr` with:
 
@@ -76,7 +38,7 @@ for device pairing. The existing party and pairing storage uses SQLite.
 ## Release requirements
 
 1. Review source scope and obtain approval for version-control/release changes.
-2. Pass `bridge-and-build`; verify compiled handlers when runtime files change.
+2. Run `pnpm test:local` and the relevant runtime fixtures on the reviewed commit.
 3. Record image/source IDs and pair player bridge protocol versions.
 4. Back up active routing/configuration and take a consistent database snapshot.
 5. Validate anonymous rejection and actual non-admin browser/native identity,
