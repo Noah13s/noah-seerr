@@ -1,3 +1,6 @@
+import JellyfinAPI, {
+  type JellyfinLibraryItemExtended,
+} from '@server/api/jellyfin';
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
 import TautulliAPI from '@server/api/tautulli';
@@ -11,15 +14,73 @@ import type {
   MediaResultsResponse,
   MediaWatchDataResponse,
 } from '@server/interfaces/api/mediaInterfaces';
+import { summarizeMediaTechnical } from '@server/lib/mediaTechnical';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
+import { getHostname } from '@server/utils/getHostname';
 import { Router } from 'express';
 import type { FindOneOptions } from 'typeorm';
 import { EntityNotFoundError, In, IsNull, Not } from 'typeorm';
 
 const mediaRoutes = Router();
+
+mediaRoutes.get('/:mediaType/:tmdbId/technical', async (req, res, next) => {
+  const { mediaType } = req.params;
+  const tmdbId = Number(req.params.tmdbId);
+  if (
+    (mediaType !== MediaType.MOVIE && mediaType !== MediaType.TV) ||
+    !Number.isInteger(tmdbId) ||
+    tmdbId <= 0
+  ) {
+    return res.status(400).json({ message: 'Invalid media.' });
+  }
+
+  try {
+    const media = await Media.getMedia(tmdbId, mediaType);
+    const ids = [
+      ...new Set([media?.jellyfinMediaId, media?.jellyfinMediaId4k]),
+    ].filter((id): id is string => Boolean(id));
+    const { jellyfin } = getSettings();
+    if (!ids.length || !jellyfin.apiKey) {
+      return res.status(404).json({ message: 'Media file not available.' });
+    }
+
+    const client = new JellyfinAPI(getHostname(), jellyfin.apiKey);
+    const items = new Map<string, JellyfinLibraryItemExtended>();
+    for (const id of ids) {
+      if (mediaType === MediaType.MOVIE) {
+        const movie = await client.getItemData(id);
+        if (movie) items.set(movie.Id, movie);
+      } else {
+        const seasons = await client.getSeasons(id);
+        const episodes = await Promise.all(
+          seasons.map((season) =>
+            client.getEpisodes(id, season.Id, { includeMediaInfo: true })
+          )
+        );
+        for (const episode of episodes.flat()) items.set(episode.Id, episode);
+      }
+    }
+    const details = summarizeMediaTechnical(
+      [...items.values()].filter((item) => item.LocationType !== 'Offline')
+    );
+    if (!details.fileCount) {
+      return res.status(404).json({ message: 'Media file not available.' });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=30');
+    return res.json(details);
+  } catch (error) {
+    logger.warn('Unable to retrieve media technical details.', {
+      label: 'API',
+      errorMessage: error.message,
+      mediaType,
+      tmdbId,
+    });
+    return next({ status: 502, message: 'Unable to retrieve media details.' });
+  }
+});
 
 mediaRoutes.get('/', async (req, res, next) => {
   const mediaRepository = getRepository(Media);
