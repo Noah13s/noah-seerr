@@ -92,6 +92,13 @@ export interface JellyfinLibraryItem {
   IndexNumber?: number;
   IndexNumberEnd?: number;
   ParentIndexNumber?: number;
+  RunTimeTicks?: number;
+  UserData?: {
+    PlaybackPositionTicks?: number;
+    PlayedPercentage?: number;
+    Played?: boolean;
+    LastPlayedDate?: string;
+  };
   MediaType: string;
 }
 
@@ -564,7 +571,8 @@ class JellyfinAPI extends ExternalAPI {
   }
 
   public async getEpisodes<
-    T extends { includeMediaInfo?: boolean } | undefined = undefined,
+    T extends { includeMediaInfo?: boolean; userId?: string } | undefined =
+      undefined,
   >(
     seriesID: string,
     seasonID: string,
@@ -577,6 +585,7 @@ class JellyfinAPI extends ExternalAPI {
           params: {
             seasonId: seasonID,
             ...(options?.includeMediaInfo && { fields: 'MediaSources' }),
+            ...(options?.userId && { userId: options.userId }),
           },
         }
       );
