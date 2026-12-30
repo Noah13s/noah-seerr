@@ -1,7 +1,14 @@
 import PlexTvAPI from '@server/api/plextv';
-import TheMovieDb, { MovieSortOptionsIterable, TvSortOptionsIterable } from '@server/api/themoviedb';
+import TheMovieDb, {
+  MovieSortOptionsIterable,
+  TvSortOptionsIterable,
+} from '@server/api/themoviedb';
 import { ANIME_KEYWORD_ID } from '@server/api/themoviedb/constants';
-import type { TmdbKeyword, TmdbMovieResult, TmdbTvResult } from '@server/api/themoviedb/interfaces';
+import type {
+  TmdbKeyword,
+  TmdbMovieResult,
+  TmdbTvResult,
+} from '@server/api/themoviedb/interfaces';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
@@ -12,6 +19,13 @@ import type {
   GenreSliderItem,
   WatchlistResponse,
 } from '@server/interfaces/api/discoverInterfaces';
+import {
+  publicRatingAdjustment,
+  recommendationCategories,
+  recommendationLimit,
+  selectBalancedRecommendations,
+  type RecommendationCategory,
+} from '@server/lib/personalRecommendations';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { mapProductionCompany } from '@server/models/Movie';
@@ -63,11 +77,16 @@ const discoverRoutes = Router();
 
 // A hidden category must not be loaded by a copied slider URL either.
 discoverRoutes.use((req, res, next) => {
-  const animeOnly = req.query.anime === 'only' ||
-    String(req.query.keywords ?? '').split(/[,|]/).some((id) => id.trim() === String(ANIME_KEYWORD_ID)) ||
+  const animeOnly =
+    req.query.anime === 'only' ||
+    String(req.query.keywords ?? '')
+      .split(/[,|]/)
+      .some((id) => id.trim() === String(ANIME_KEYWORD_ID)) ||
     new RegExp(`^/keyword/${ANIME_KEYWORD_ID}/`).test(req.path);
   if (req.user?.settings?.showAnime === false && animeOnly) {
-    return res.status(403).json({ message: 'Anime is hidden for this profile.' });
+    return res
+      .status(403)
+      .json({ message: 'Anime is hidden for this profile.' });
   }
   next();
 });
@@ -986,9 +1005,8 @@ discoverRoutes.get<Record<string, unknown>, WatchlistResponse>(
       ? Math.max(1, Math.min(1000, requestedTake))
       : 20;
     const requestedPage = Number(req.query.page);
-    const page = Number.isInteger(requestedPage) && requestedPage > 0
-      ? requestedPage
-      : 1;
+    const page =
+      Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const offset = (page - 1) * itemsPerPage;
 
     const activeUser = await userRepository.findOne({
@@ -1133,34 +1151,98 @@ discoverRoutes.get('/personal-recommendations', async (req, res, next) => {
       string,
       {
         score: number;
+        category: RecommendationCategory;
+        personalized: boolean;
         mediaType: 'movie' | 'tv';
         result: TmdbMovieResult | TmdbTvResult;
       }
     >();
+    const categories = recommendationCategories(
+      req.user?.settings?.showAnime !== false
+    );
+    const addCandidate = (
+      result: TmdbMovieResult | TmdbTvResult,
+      mediaType: 'movie' | 'tv',
+      category: RecommendationCategory,
+      affinity?: number
+    ) => {
+      const key = `${mediaType}:${result.id}`;
+      if (
+        excluded.has(key) ||
+        !result.poster_path ||
+        ('adult' in result && result.adult) ||
+        !categories.includes(category)
+      )
+        return;
+      const existing = candidates.get(key);
+      if (existing) {
+        existing.score += affinity ?? 0;
+        return;
+      }
+      candidates.set(key, {
+        score:
+          (affinity ?? 0) +
+          publicRatingAdjustment(result.vote_average, result.vote_count),
+        category,
+        personalized: affinity !== undefined,
+        mediaType,
+        result,
+      });
+    };
     for (const response of responses) {
       if (response.status !== 'fulfilled') continue;
       const { seed, results } = response.value;
       results.forEach((result, index) => {
-        if (!result.poster_path || ('adult' in result && result.adult)) return;
-        if (req.user?.settings?.showAnime === false && isLikelyAnime(result))
-          return;
-        const key = `${seed.mediaType}:${result.id}`;
-        if (excluded.has(key)) return;
-        const score =
-          seed.weight / (1 + index / 8) +
-          Math.min(result.vote_count, 1000) / 10000;
-        const existing = candidates.get(key);
-        candidates.set(key, {
-          score: (existing?.score ?? 0) + score,
-          mediaType: seed.mediaType,
-          result: result as TmdbMovieResult | TmdbTvResult,
-        });
+        const category = isLikelyAnime(result)
+          ? 'anime'
+          : seed.mediaType === 'movie'
+            ? 'movie'
+            : 'series';
+        addCandidate(
+          result,
+          seed.mediaType,
+          category,
+          seed.weight / (1 + index / 8)
+        );
       });
     }
 
-    const selected = [...candidates.values()]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 20);
+    const quota = Math.ceil(recommendationLimit / categories.length);
+    const perCategory = new Map(categories.map((category) => [category, 0]));
+    for (const { category } of candidates.values()) {
+      perCategory.set(category, (perCategory.get(category) ?? 0) + 1);
+    }
+    // A movie-only watch history yields no series seeds. Fill gaps from TMDB
+    // without replacing stronger personalized matches in the same category.
+    await Promise.allSettled(
+      categories
+        .filter((category) => (perCategory.get(category) ?? 0) < quota)
+        .map(async (category) => {
+          const anime = category === 'anime';
+          const options = {
+            page: 1,
+            language: req.locale,
+            sortBy: 'vote_average.desc' as const,
+            voteCountGte: '100',
+            ...animeKeywordFilters({ anime: anime ? 'only' : undefined }),
+            ...(anime && { originalLanguage: 'all' }),
+          };
+          const mediaType = category === 'movie' ? 'movie' : 'tv';
+          const { results } =
+            mediaType === 'movie'
+              ? await tmdb.getDiscoverMovies(options)
+              : await tmdb.getDiscoverTv(options);
+          for (const result of results) {
+            if (anime || !isLikelyAnime(result))
+              addCandidate(result, mediaType, category);
+          }
+        })
+    );
+
+    const selected = selectBalancedRecommendations(
+      [...candidates.values()],
+      categories
+    );
     const media = await Media.getRelatedMedia(
       req.user,
       selected.map(({ mediaType, result }) => ({
