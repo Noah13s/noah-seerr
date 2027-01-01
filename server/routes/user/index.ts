@@ -23,6 +23,7 @@ import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import { getHostname } from '@server/utils/getHostname';
 import { normalizeJellyfinGuid } from '@server/utils/jellyfin';
+import { isProfileAvatar } from '@server/utils/profileAvatar';
 import { isOwnProfileOrAdmin } from '@server/utils/profileMiddleware';
 import { Router } from 'express';
 import gravatarUrl from 'gravatar-url';
@@ -723,8 +724,7 @@ router.post(
             .getOne();
 
           if (user) {
-            // Update the user's avatar with their Plex thumbnail, in case it changed
-            user.avatar = account.thumb;
+            if (!isProfileAvatar(user.avatar)) user.avatar = account.thumb;
             user.email = account.email;
             user.plexUsername = account.username;
 

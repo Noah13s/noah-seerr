@@ -17,6 +17,7 @@ import { isAuthenticated } from '@server/middleware/auth';
 import { quickConnectSecret } from '@server/routes/auth';
 import { ApiError } from '@server/types/error';
 import { getHostname } from '@server/utils/getHostname';
+import { isProfileAvatar } from '@server/utils/profileAvatar';
 import {
   isOwnProfile,
   isOwnProfileOrAdmin,
@@ -49,6 +50,7 @@ userSettingsRoutes.get<{ id: string }, UserSettingsGeneralResponse>(
       return res.status(200).json({
         username: user.username,
         email: user.email,
+        avatar: user.avatar,
         locale: user.settings?.locale,
         discoverRegion: user.settings?.discoverRegion,
         streamingRegion: user.settings?.streamingRegion,
@@ -101,6 +103,17 @@ userSettingsRoutes.post<
       });
     }
 
+    const { avatar } = req.body;
+    if (avatar !== undefined && avatar !== user.avatar) {
+      if (!isProfileAvatar(avatar)) {
+        return next({
+          status: 400,
+          message: 'Select a preset profile picture.',
+        });
+      }
+      user.avatar = avatar;
+    }
+
     const oldEmail = user.email;
     user.username = req.body.username;
     if (user.userType !== UserType.PLEX) {
@@ -149,6 +162,7 @@ userSettingsRoutes.post<
 
     return res.status(200).json({
       username: savedUser.username,
+      avatar: savedUser.avatar,
       locale: savedUser.settings?.locale,
       discoverRegion: savedUser.settings?.discoverRegion,
       streamingRegion: savedUser.settings?.streamingRegion,
