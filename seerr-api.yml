@@ -171,6 +171,10 @@ components:
         email:
           type: string
           example: 'user@example.com'
+        avatar:
+          type: string
+          description: The profile picture. Changing it requires a preset picture path.
+          example: '/profile-avatars/preset-01.svg'
         locale:
           type: string
           nullable: true

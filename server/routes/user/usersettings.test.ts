@@ -12,9 +12,12 @@ import { checkUser, isAuthenticated } from '@server/middleware/auth';
 import authRoutes from '@server/routes/auth';
 import { setupTestDb } from '@server/test/db';
 import { permissionsOf, seedManagerAndAdmin } from '@server/test/users';
+import cookieParser from 'cookie-parser';
 import type { Express } from 'express';
 import express from 'express';
+import * as OpenApiValidator from 'express-openapi-validator';
 import session from 'express-session';
+import path from 'node:path';
 import request from 'supertest';
 import userRoutes from '.';
 
@@ -38,7 +41,7 @@ let app: Express;
 
 function createApp() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json(), cookieParser());
   app.use(
     session({
       secret: 'test-secret',
@@ -49,6 +52,13 @@ function createApp() {
   app.use(checkUser);
   app.use('/auth', authRoutes);
   app.use('/user', isAuthenticated(), userRoutes);
+  app.use(
+    OpenApiValidator.middleware({
+      apiSpec: path.resolve('seerr-api.yml'),
+      validateRequests: true,
+    })
+  );
+  app.use('/api/v1/user', isAuthenticated(), userRoutes);
   app.use(
     (
       err: { status?: number; message?: string },
@@ -150,6 +160,54 @@ describe('POST /user/:id/settings/permissions', () => {
 });
 
 describe('POST /user/:id/settings/main', () => {
+  it('saves a selected picture through the production schema and returns it to the active profile', async () => {
+    const { agent, userId } = await loginAs('demo@seerr.dev', 'test1234');
+    const avatar = '/profile-avatars/preset-16.svg';
+    const url = `/api/v1/user/${userId}/settings/main`;
+
+    await agent
+      .post(url)
+      .send({ avatar })
+      .expect(200)
+      .expect((res) => {
+        assert.equal(res.body.avatar, avatar);
+      });
+    await agent
+      .get(url)
+      .expect(200)
+      .expect((res) => {
+        assert.equal(res.body.avatar, avatar);
+      });
+    await agent
+      .get('/auth/me')
+      .expect(200)
+      .expect((res) => {
+        assert.equal(res.body.avatar, avatar);
+      });
+  });
+
+  it('rejects a picture outside the preset list and accepts an unchanged legacy picture', async () => {
+    const { agent, userId } = await loginAs('demo@seerr.dev', 'test1234');
+    const legacy = await getRepository(User).findOneByOrFail({ id: userId });
+    const url = `/api/v1/user/${userId}/settings/main`;
+
+    await agent
+      .post(url)
+      .send({ avatar: '/profile-avatars/preset-17.svg' })
+      .expect(400);
+    await agent
+      .post(url)
+      .send({ avatar: legacy.avatar, locale: 'fr' })
+      .expect(200);
+    await agent
+      .get(url)
+      .expect(200)
+      .expect((res) => {
+        assert.equal(res.body.avatar, legacy.avatar);
+        assert.equal(res.body.locale, 'fr');
+      });
+  });
+
   it("stops a manager from changing an admin's email", async () => {
     const { otherAdmin } = await seedManagerAndAdmin();
     const { agent } = await loginAs('demo@seerr.dev', 'test1234');

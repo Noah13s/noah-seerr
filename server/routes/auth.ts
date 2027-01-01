@@ -14,6 +14,7 @@ import { checkAvatarChanged } from '@server/routes/avatarproxy';
 import { ApiError } from '@server/types/error';
 import { getAppVersion } from '@server/utils/appVersion';
 import { getHostname } from '@server/utils/getHostname';
+import { isProfileAvatar } from '@server/utils/profileAvatar';
 import type { AxiosRequestConfig } from 'axios';
 import axios from 'axios';
 import crypto from 'crypto';
@@ -359,7 +360,7 @@ authRoutes.post('/plex', async (req, res, next) => {
 
           user.plexToken = body.authToken;
           user.plexId = account.id;
-          user.avatar = account.thumb;
+          if (!isProfileAvatar(user.avatar)) user.avatar = account.thumb;
           user.email = account.email;
           user.plexUsername = account.username;
           user.userType = UserType.PLEX;
@@ -450,7 +451,9 @@ authRoutes.post('/plex', async (req, res, next) => {
 });
 
 function getUserAvatarUrl(user: User): string {
-  return `/avatarproxy/${user.jellyfinUserId}?v=${user.avatarVersion}`;
+  return isProfileAvatar(user.avatar)
+    ? user.avatar
+    : `/avatarproxy/${user.jellyfinUserId}?v=${user.avatarVersion}`;
 }
 
 authRoutes.post('/jellyfin', async (req, res, next) => {
@@ -712,7 +715,7 @@ authRoutes.post('/jellyfin', async (req, res, next) => {
       await userRepository.save(user);
     }
 
-    if (user && user.jellyfinUserId) {
+    if (user?.jellyfinUserId && !isProfileAvatar(user.avatar)) {
       try {
         const { changed } = await checkAvatarChanged(user);
 
@@ -1020,7 +1023,7 @@ authRoutes.post(
         await userRepository.save(user);
       }
 
-      if (user.jellyfinUserId) {
+      if (user.jellyfinUserId && !isProfileAvatar(user.avatar)) {
         try {
           const { changed } = await checkAvatarChanged(user);
 

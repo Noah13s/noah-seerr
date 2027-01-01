@@ -745,6 +745,31 @@ describe('POST /auth/jellyfin/quickconnect/authenticate', () => {
     );
   });
 
+  it('keeps a selected profile picture when reconnecting a Jellyfin account', async () => {
+    const repo = getRepository(User);
+    const avatar = '/profile-avatars/preset-06.svg';
+    await repo.save(
+      new User({
+        email: 'qc-preset-avatar@seerr.dev',
+        jellyfinUserId: 'jf-qc-user-001',
+        jellyfinUsername: 'quickconnectuser',
+        avatar,
+        userType: UserType.JELLYFIN,
+      })
+    );
+    const agent = request.agent(app);
+    await agent
+      .post('/auth/jellyfin/quickconnect/authenticate')
+      .send({ secret: 'abc123def456abc123def456' })
+      .expect(200);
+    await agent
+      .get('/auth/me')
+      .expect(200)
+      .expect((res) => {
+        assert.equal(res.body.avatar, avatar);
+      });
+  });
+
   it('creates a new user when newPlexLogin is enabled and user does not exist', async () => {
     const settings = getSettings();
     settings.main.newPlexLogin = true;
