@@ -1362,6 +1362,7 @@
   "components.TitleCard.cleardata": "Clear Data",
   "components.TitleCard.mediaerror": "{mediaType} Not Found",
   "components.TitleCard.tmdbid": "TMDB ID",
+  "components.TitleCard.tmdbRating": "TMDB rating: {score} out of 10",
   "components.TitleCard.tvdbid": "TheTVDB ID",
   "components.TitleCard.watchlistCancel": "watchlist for <strong>{title}</strong> canceled.",
   "components.TitleCard.watchlistDeleted": "<strong>{title}</strong> Removed from watchlist  successfully!",
