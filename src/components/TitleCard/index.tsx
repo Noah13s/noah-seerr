@@ -24,6 +24,7 @@ import {
   MinusCircleIcon,
   StarIcon,
 } from '@heroicons/react/24/outline';
+import { StarIcon as RatingStarIcon } from '@heroicons/react/24/solid';
 import { MediaStatus } from '@server/constants/media';
 import type { Watchlist } from '@server/entity/Watchlist';
 import type { MediaType } from '@server/models/Search';
@@ -58,6 +59,7 @@ const messages = defineMessages('components.TitleCard', {
     '<strong>{title}</strong> Removed from watchlist  successfully!',
   watchlistCancel: 'watchlist for <strong>{title}</strong> canceled.',
   watchlistError: 'Something went wrong. Please try again.',
+  tmdbRating: 'TMDB rating: {score} out of 10',
 });
 
 const TitleCard = ({
@@ -66,6 +68,7 @@ const TitleCard = ({
   summary,
   year,
   title,
+  userScore,
   status,
   mediaType,
   isAddedToWatchlist = false,
@@ -77,6 +80,16 @@ const TitleCard = ({
 }: TitleCardProps) => {
   const isTouch = useIsTouch();
   const intl = useIntl();
+  const tmdbRating =
+    userScore !== undefined &&
+    Number.isFinite(userScore) &&
+    userScore > 0 &&
+    userScore <= 10
+      ? intl.formatNumber(userScore, {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })
+      : null;
   const { user, hasPermission } = useUser();
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
@@ -414,9 +427,9 @@ const TitleCard = ({
               fill
             />
           </Link>
-          <div className="pointer-events-none absolute left-0 right-0 flex items-center justify-between p-2">
+          <div className="pointer-events-none absolute left-0 right-0 z-30 flex items-start justify-between gap-1 p-2">
             <div
-              className={`pointer-events-none z-40 self-start rounded-full border shadow-md ${
+              className={`shrink-0 rounded-full border shadow-md ${
                 mediaType === 'movie' || mediaType === 'collection'
                   ? 'border-blue-500 bg-blue-600/80'
                   : 'border-purple-600 bg-purple-600/80'
@@ -430,74 +443,84 @@ const TitleCard = ({
                     : intl.formatMessage(globalMessages.tvshow)}
               </div>
             </div>
-            {showDetail &&
-              (currentSettings.blocklistEnabled === false ||
-                currentStatus !== MediaStatus.BLOCKLISTED) && (
-                <div className="pointer-events-auto flex flex-col gap-1">
-                  {user?.userType !== UserType.PLEX &&
-                    (toggleWatchlist ? (
-                      <Button
-                        buttonType={'ghost'}
-                        className="z-40"
-                        buttonSize={'sm'}
-                        onClick={onClickWatchlistBtn}
-                      >
-                        <StarIcon className={'h-3 text-amber-300'} />
-                      </Button>
-                    ) : (
-                      <Button
-                        className="z-40"
-                        buttonSize={'sm'}
-                        onClick={onClickDeleteWatchlistBtn}
-                      >
-                        <MinusCircleIcon className={'h-3'} />
-                      </Button>
-                    ))}
-                  {showHideButton &&
-                    currentStatus !== MediaStatus.PROCESSING &&
-                    currentStatus !== MediaStatus.AVAILABLE &&
-                    currentStatus !== MediaStatus.PARTIALLY_AVAILABLE &&
-                    currentStatus !== MediaStatus.PENDING && (
-                      <Button
-                        buttonType={'ghost'}
-                        className="z-40"
-                        buttonSize={'sm'}
-                        onClick={() => setShowBlocklistModal(true)}
-                      >
-                        <EyeSlashIcon className={'h-3'} />
-                      </Button>
-                    )}
-                </div>
-              )}
-            {showDetail &&
-              showHideButton &&
-              currentStatus == MediaStatus.BLOCKLISTED && (
-                <Tooltip
-                  content={intl.formatMessage(
-                    globalMessages.removefromBlocklist
-                  )}
+            <div className="flex min-w-0 flex-col items-end gap-1">
+              {tmdbRating && (
+                <span
+                  role="img"
+                  aria-label={intl.formatMessage(messages.tmdbRating, {
+                    score: tmdbRating,
+                  })}
+                  className="inline-flex h-5 items-center gap-1 rounded-full bg-gray-950/90 px-1.5 text-xs font-semibold tabular-nums text-amber-300 shadow-sm"
                 >
-                  <Button
-                    buttonType={'ghost'}
-                    className="pointer-events-auto z-40"
-                    buttonSize={'sm'}
-                    onClick={() => onClickShowBlocklistBtn()}
-                  >
-                    <EyeIcon className={'h-3'} />
-                  </Button>
-                </Tooltip>
+                  <RatingStarIcon className="h-3 w-3" aria-hidden />
+                  {tmdbRating}
+                </span>
               )}
-            {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
-              <div className="flex flex-col items-center gap-1">
-                <div className="pointer-events-none z-40 flex">
-                  <StatusBadgeMini
-                    status={currentStatus}
-                    inProgress={inProgress}
-                    shrink
-                  />
-                </div>
-              </div>
-            )}
+              {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
+                <StatusBadgeMini
+                  status={currentStatus}
+                  inProgress={inProgress}
+                  shrink
+                />
+              )}
+              {showDetail &&
+                (currentSettings.blocklistEnabled === false ||
+                  currentStatus !== MediaStatus.BLOCKLISTED) && (
+                  <div className="pointer-events-auto flex flex-col gap-1">
+                    {user?.userType !== UserType.PLEX &&
+                      (toggleWatchlist ? (
+                        <Button
+                          buttonType={'ghost'}
+                          className="z-40"
+                          buttonSize={'sm'}
+                          onClick={onClickWatchlistBtn}
+                        >
+                          <StarIcon className={'h-3 text-amber-300'} />
+                        </Button>
+                      ) : (
+                        <Button
+                          className="z-40"
+                          buttonSize={'sm'}
+                          onClick={onClickDeleteWatchlistBtn}
+                        >
+                          <MinusCircleIcon className={'h-3'} />
+                        </Button>
+                      ))}
+                    {showHideButton &&
+                      currentStatus !== MediaStatus.PROCESSING &&
+                      currentStatus !== MediaStatus.AVAILABLE &&
+                      currentStatus !== MediaStatus.PARTIALLY_AVAILABLE &&
+                      currentStatus !== MediaStatus.PENDING && (
+                        <Button
+                          buttonType={'ghost'}
+                          className="z-40"
+                          buttonSize={'sm'}
+                          onClick={() => setShowBlocklistModal(true)}
+                        >
+                          <EyeSlashIcon className={'h-3'} />
+                        </Button>
+                      )}
+                  </div>
+                )}
+              {showDetail &&
+                showHideButton &&
+                currentStatus == MediaStatus.BLOCKLISTED && (
+                  <Tooltip
+                    content={intl.formatMessage(
+                      globalMessages.removefromBlocklist
+                    )}
+                  >
+                    <Button
+                      buttonType={'ghost'}
+                      className="pointer-events-auto z-40"
+                      buttonSize={'sm'}
+                      onClick={() => onClickShowBlocklistBtn()}
+                    >
+                      <EyeIcon className={'h-3'} />
+                    </Button>
+                  </Tooltip>
+                )}
+            </div>
           </div>
           {watchHistoryEntry && (
             <div className="pointer-events-none absolute left-2 top-10 z-30">

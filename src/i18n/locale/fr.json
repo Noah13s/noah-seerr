@@ -1108,6 +1108,7 @@
   "components.TitleCard.cleardata": "Effacer les données",
   "components.TitleCard.mediaerror": "{mediaType} introuvable",
   "components.TitleCard.tmdbid": "ID TMDB",
+  "components.TitleCard.tmdbRating": "Note TMDB : {score} sur 10",
   "components.TitleCard.tvdbid": "ID TheTVDB",
   "components.UserProfile.UserSettings.UserGeneralSettings.plexwatchlistsyncmovies": "Demander automatiquement les films",
   "components.UserProfile.UserSettings.UserGeneralSettings.plexwatchlistsyncseries": "Demander automatiquement les séries",
